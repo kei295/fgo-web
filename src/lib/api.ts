@@ -1,11 +1,13 @@
 // Laravel Sanctum（SPA/Cookieベース認証）用のAPIクライアント。
 //
-// Sanctumの認証Cookieは「Laravel API側のドメイン」に対して発行されるため、
-// このクライアントは常にブラウザから直接 fgo-api (NEXT_PUBLIC_API_URL) へ
-// fetchする。Next.jsのサーバー（Route Handlers / Server Actions）を経由すると
-// ブラウザのCookieがそのまま使えないため、ここでは意図的にクライアント側で呼ぶ。
+// ブラウザから同一オリジンの `/backend/*` を呼び、next.config.ts のrewriteで
+// fgo-api（API_PROXY_TARGET）へ中継する。フロントとAPIが別ドメインでも、
+// ブラウザからはSanctumのセッションCookie・XSRF-TOKEN Cookieが「このサイトのCookie」に見えるため、
+// サードパーティCookieの制限を受けず、XSRF-TOKENもdocument.cookieから読める。
+// Route Handlers / Server Actions を経由するとブラウザのCookieをそのまま渡せないため、
+// 呼び出し自体はクライアント側で行う。
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_URL = "/backend";
 
 export class ApiError extends Error {
   status: number;
