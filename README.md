@@ -1,36 +1,103 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FGO 手持ちサーヴァント管理サービス — フロントエンド（Next.js）
 
-## Getting Started
+Fate/Grand Order（FGO）の手持ちサーヴァントを登録・管理できる Web サービスのフロントエンドです。
+バックエンドは [fgo-api](https://github.com/kei295/fgo-api)（Laravel）です。
 
-First, run the development server:
+**アプリ**: https://fgo-web.vercel.app
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 主な機能
+
+- **サーヴァント一覧**（`/servants`）: 全サーヴァントを、クラス・レアリティ・名前（日本語・英語）で絞り込めます。
+  カードから手持ちへの登録と登録解除ができ、「手持ちのみ表示」で所持済みだけに絞れます。
+  画面下部には、手持ちのサーヴァントに対応する絆礼装を一覧で表示します。
+- **所持サーヴァント一覧**（`/my-servants`）: 登録済みのサーヴァントと、その絆礼装をカード形式で表示します。
+- **サーヴァント詳細**（`/servants/[id]`）: 霊基再臨の段階ごとのイラスト、宝具・クラス・属性・レアリティ・絆礼装を表示します。
+  所持しているサーヴァントは、育成状況（レベル・スキル・宝具レベル・絆レベル）を編集できます。
+- **認証**: 新規登録・ログイン・ログアウト・パスワードリセット
+
+## 技術スタック
+
+| 分類 | 技術 |
+|---|---|
+| フレームワーク | Next.js 16（App Router）/ React 19 |
+| 言語 | TypeScript |
+| スタイル | Tailwind CSS 4 |
+| 認証 | Laravel Sanctum の SPA 認証（Cookie ベース） |
+| 外部 API | [Atlas Academy API](https://api.atlasacademy.io)（FGO のゲームデータ、JP） |
+| デプロイ | Vercel |
+
+## システム構成
+
+```mermaid
+flowchart LR
+    Browser[ブラウザ] -->|/backend/*| Next[Next.js<br/>Vercel]
+    Browser -->|/api/atlas/*| Next
+    Next -->|rewrite で中継| API[Laravel API<br/>Railway]
+    Next -->|Route Handlers<br/>1日キャッシュ| Atlas[Atlas Academy API]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+データの取得先は2つあります。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| 取得先 | 経路 | 用途 |
+|---|---|---|
+| Laravel API | ブラウザ → `/backend/*` → rewrite で Railway へ中継（`next.config.ts`） | 認証、手持ちサーヴァントの登録・削除・育成状況の更新 |
+| Atlas Academy API | ブラウザ → Route Handlers（`src/app/api/atlas/`）→ Atlas Academy | サーヴァント一覧・詳細の表示用データ（日本語名、イラストなど） |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Vercel と Railway はドメインが異なるため、ブラウザから API を直接呼ぶと Sanctum の Cookie が
+サードパーティ Cookie として扱われてしまいます。そこで、ブラウザからは同じオリジンの `/backend/*` だけを呼び、
+Next.js の rewrite で API へ中継しています。こうすることで、セッション Cookie と XSRF-TOKEN Cookie を
+このサイトの Cookie として扱えます。
 
-## Learn More
+## ディレクトリ構成
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+├── app/
+│   ├── api/atlas/servants/          # Atlas Academy API を呼ぶ Route Handlers（一覧・詳細）
+│   ├── servants/                    # サーヴァント一覧
+│   ├── servants/[id]/               # サーヴァント詳細・育成状況の編集
+│   ├── my-servants/                 # 所持サーヴァント一覧
+│   ├── login/ register/ forgot-password/ reset-password/
+│   └── page.tsx                     # ランディングページ
+├── components/app-header.tsx        # ログイン後のヘッダー
+└── lib/
+    ├── api.ts                       # Laravel API クライアント（CSRF Cookie の取得・送信）
+    ├── atlas.ts                     # 表示用の型・クラス／属性のラベル
+    └── atlas-server.ts              # Route Handlers 用の Atlas Academy 取得処理
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## ローカル環境での起動
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+必要なもの: Node.js 20 以上。先に [fgo-api](https://github.com/kei295/fgo-api) を `http://localhost:8000` で起動しておいてください。
 
-## Deploy on Vercel
+```bash
+git clone https://github.com/kei295/fgo-web.git
+cd fgo-web
+npm install
+cp .env.example .env.local
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+http://localhost:3000 を開くと利用できます。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| 環境変数 | 説明 |
+|---|---|
+| `API_PROXY_TARGET` | Laravel API の URL（`/backend/*` の中継先）。ビルド時に読まれるため、Vercel で変更したときは再デプロイが必要です |
+
+## スクリプト
+
+```bash
+npm run dev     # 開発サーバー
+npm run build   # 本番ビルド
+npm run lint    # ESLint
+```
+
+## デプロイ
+
+Vercel と GitHub を連携しており、`main` ブランチに push すると自動でデプロイされます。
+本番の `API_PROXY_TARGET` には Railway の API の URL を設定しています。
+
+## データの出典
+
+サーヴァントのデータと画像は [Atlas Academy](https://atlasacademy.io) の API を利用しています。
+本サービスは個人のポートフォリオで、TYPE-MOON / FGO PROJECT とは関係ありません。
